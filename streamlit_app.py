@@ -14,7 +14,7 @@ from ollama import ResponseError
 import documents
 from player import player
 from speech import audio_control, suggest
-from translator import MODEL, VERSIONS, translate
+from translator import DICTIONARY_MODEL, MODEL, VERSIONS, translate
 
 ROOT = Path(__file__).parent
 st.set_page_config(page_title="واژه‌نگار · VajehNegar", page_icon="📖", layout="wide")
@@ -71,7 +71,7 @@ def error(exc):
                    "Incomplete translation or an unbroken token is too long."))
     else:
         st.error(t("اتصال به مدل محلی ناموفق بود. سرویس Ollama و نصب مدل را بررسی کنید.",
-                   "Local model unavailable. Check Ollama and the installed model.") + f" ({MODEL})")
+                   "Local model unavailable. Check Ollama and the installed model.") + f" ({exc})")
 
 
 errors = (ConnectionError, httpx.RequestError, ResponseError, ValueError)
@@ -112,6 +112,7 @@ with work:
     middle.button("⇄",key="swap_lang",help=t("جابه‌جایی زبان‌ها","Swap languages"),on_click=swap)
     modes={"auto":t("خودکار","Automatic"),"dictionary":t("واژه‌نامه","Dictionary"),"text":t("متن","Text")}
     mode=st.selectbox(t("حالت","Mode"),list(modes),format_func=modes.get,key="mode")
+    st.caption(t("مدل ترجمه", "Translation model")+f" · {MODEL}   |   "+t("مدل واژه‌نامه","Dictionary model")+f" · {DICTIONARY_MODEL}")
     entry="input_text"
     def change_source(value):
         state[entry] = value
@@ -241,7 +242,8 @@ with work:
             st.download_button(t("دریافت متن فعلی","Download current translation"),
                 "\n\n".join(r.pairs[0][1] for r in items),"translation.txt","text/plain;charset=utf-8",on_click="ignore")
             with st.expander(t("جزئیات اجرای بندهای فعلی","Current passage metrics")):
-                st.write(f"{MODEL} · editor-v3 · {modes[job['mode']]}")
+                used_models = ", ".join(dict.fromkeys(r.model or t("ثبت نشده", "Unrecorded") for r in items))
+                st.write(f"{used_models} · editor-v3 · {modes[job['mode']]}")
                 for col,label,key in zip(st.columns(3),[t("ثانیه","Seconds"),t("توکن ورودی","Input tokens"),
                     t("توکن خروجی","Output tokens")],["seconds","incoming","outgoing"]):
                     values=[getattr(r,key) for r in items]

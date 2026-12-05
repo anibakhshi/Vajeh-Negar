@@ -36,6 +36,7 @@ A local English–Persian–German translation editor and bilingual dictionary b
 Install Python 3.12 and [Ollama](https://ollama.com/). Start Ollama, open a terminal in the project root and download the default model once.
 
 ```shell
+ollama pull translategemma:4b
 ollama pull qwen3:8b
 ```
 
@@ -63,7 +64,8 @@ Copy `.env.example` to `.env` to override the defaults. Local inference requires
 
 ```dotenv
 OLLAMA_HOST=http://127.0.0.1:11434
-OLLAMA_MODEL=qwen3:8b
+TRANSLATION_MODEL=translategemma:4b
+DICTIONARY_MODEL=qwen3:8b
 ```
 
 ## Evaluate a translation
@@ -90,3 +92,5 @@ Choose source and target independently. Detect source language suggests a suppor
 
 ## Listening practice and saved documents
 Enable online audio, choose a listening order and prepare the playlist. Play, pause, change speed or replay the current passage. Save the document explicitly after editing. Saved texts, first model outputs, edits, glossary and last edited passage are stored in ~/.vajehnegar/documents.sqlite3 on the Streamlit host. This library is intended for single-user local execution.
+
+Translation and prompt evaluation use TranslateGemma 4B. Dictionary mode (including automatic single-word entries) uses Qwen3 8B for definitions and examples. Replace the old OLLAMA_MODEL setting with TRANSLATION_MODEL and DICTIONARY_MODEL to customize routing.

@@ -9,7 +9,8 @@ from ollama import Client
 from dt_lm import ROLE_SYSTEM, ROLE_USER
 
 load_dotenv()
-MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
+MODEL = os.getenv("TRANSLATION_MODEL", "translategemma:4b")
+DICTIONARY_MODEL = os.getenv("DICTIONARY_MODEL", "qwen3:8b")
 HOST = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
 LIMIT = 2400
 LANG = {"fa": "Persian", "en": "English", "de": "German"}
@@ -23,6 +24,7 @@ class Result:
     incoming: int | None
     outgoing: int | None
     mode: str
+    model: str | None = None
 
 
 def pieces(source):
@@ -34,6 +36,20 @@ def pieces(source):
         yield source[:cut.start()], cut.group()
         source = source[cut.end():]
     yield source, ""
+
+
+def gemma_messages(part, src, dst, glossary, version, previous):
+    source, target = LANG[src], LANG[dst]
+    prompt = (f"You are a professional {source} ({src}) to {target} ({dst}) translator. "
+              f"Render the original meaning naturally and accurately in {target}. ")
+    if version == "editor-v3":
+        prompt += "Preserve contrast, uncertainty, numbers, technical identifiers and line breaks. "
+        if previous:
+            prompt += "Context only (do not translate): " + json.dumps(previous[-500:], ensure_ascii=False) + ". "
+    if glossary:
+        prompt += "Use this terminology: " + json.dumps(glossary, ensure_ascii=False) + ". "
+    prompt += f"Output only the translation. Translate the following {source} text into {target}:\n\n\n{part}"
+    return [{"role": ROLE_USER, "content": prompt}]
 
 
 def translate(text, target, mode="auto", glossary=None, version="editor-v3", progress=None, previous="", source_lang=None):
@@ -60,6 +76,7 @@ def translate(text, target, mode="auto", glossary=None, version="editor-v3", pro
                    "Silently verify completeness before returning your answer.")
     if target == "de":
         system += " Use idiomatic German, standard noun capitalization and the appropriate formal or informal register."
+    model = DICTIONARY_MODEL if mode == "dictionary" else MODEL
     client = Client(host=HOST, timeout=240)
     start = perf_counter()
     paragraphs = re.split(r"\n[ \t]*\n+", text.strip())
@@ -73,9 +90,13 @@ def translate(text, target, mode="auto", glossary=None, version="editor-v3", pro
                 payload = {"passage": part, "terminology": glossary or {}}
                 if version == "editor-v3" and mode == "text":
                     payload["preceding_source_for_context_only"] = previous[-500:]
-                response = client.chat(model=MODEL, think=False, stream=False,
-                    messages=[{"role": ROLE_SYSTEM, "content": system},
-                              {"role": ROLE_USER, "content": json.dumps(payload, ensure_ascii=False)}],
+                if model.split(":")[0] == "translategemma":
+                    messages = gemma_messages(part, source_lang, target, glossary, version, previous)
+                else:
+                    messages = [{"role": ROLE_SYSTEM, "content": system},
+                                {"role": ROLE_USER, "content": json.dumps(payload, ensure_ascii=False)}]
+                response = client.chat(model=model, stream=False, messages=messages,
+                    **({"think": False} if model.startswith("qwen3:") else {}),
                     options={"temperature": 0.1, "seed": 42, "num_ctx": 8192, "num_predict": 4096})
                 answer = (response.message.content or "").strip()
                 if not answer or response.done_reason == "length":
@@ -87,4 +108,4 @@ def translate(text, target, mode="auto", glossary=None, version="editor-v3", pro
             translated.append(separator)
         pairs.append((paragraph, "".join(translated)))
     totals = [sum(v) if None not in v else None for v in counts]
-    return Result(pairs, perf_counter()-start, *totals, mode)
+    return Result(pairs, perf_counter()-start, *totals, mode, model)
